@@ -246,7 +246,9 @@ function Remove-WhpStoreApp {
     catch { Write-Error ('Could not remove the app: ' + $_.Exception.Message) }
 }
 
-# What an uninstaller left behind: folders and registry keys whose name is exactly the program's name.
+# What an uninstaller left behind: folders and registry keys with the program's name. Matches on the name
+# without its version ("Java 8 Update 401" -> "Java") may be shared, so they are listed but not ticked.
+# Folders that another installed program lives in are never listed.
 function Get-WhpLeftovers {
     param($App)
     $name = [string]$App.Name
@@ -278,13 +280,16 @@ function Get-WhpLeftovers {
             foreach ($c in $cands) { if (Test-Path -LiteralPath "Registry::$c") { $found[$c] = 'Leftover registry key' } }
         }
     }
+    $inUse = @(Get-WhpApps | ForEach-Object { ([string]$_.InstallLocation).TrimEnd('\') } | Where-Object { $_ })
     foreach ($path in ($found.Keys | Sort-Object)) {
+        if (@($inUse | Where-Object { $_ -ieq $path -or $_.StartsWith("$path\", [StringComparison]::OrdinalIgnoreCase) }).Count) { continue }
+        $sure = ((Split-Path $path -Leaf) -ieq $name) -or ($loc -and $path -ieq $loc.TrimEnd('\'))
         $bytes = 0.0
         if ($found[$path] -eq 'Leftover folder') { $bytes = [double]([Whp.Fs]::Measure($path, 0)[1]) }
         [pscustomobject]@{
-            Type = $found[$path]; Name = $path; Version = ''; Publisher = "Left by $name"
+            Type = $found[$path]; Name = $path; Version = ''; Publisher = $(if ($sure) { "Left by $name" } else { 'Check first: may be shared' })
             SizeBytes = $bytes; Size = $(if ($bytes -gt 0) { Format-WhpSize $bytes } else { '' })
-            Installed = ''; Uninstall = ''; InstallLocation = ''; KeyPath = ''; Selected = $true
+            Installed = ''; Uninstall = ''; InstallLocation = ''; KeyPath = ''; Selected = [bool]$sure
         }
     }
 }
@@ -322,7 +327,8 @@ function Get-WhpCookieDbs {
     $sets = [ordered]@{
         'Chrome' = "$L\Google\Chrome\User Data\*\Network\Cookies"; 'Edge' = "$L\Microsoft\Edge\User Data\*\Network\Cookies"
         'Brave' = "$L\BraveSoftware\Brave-Browser\User Data\*\Network\Cookies"; 'Vivaldi' = "$L\Vivaldi\User Data\*\Network\Cookies"
-        'Opera' = "$A\Opera Software\Opera*\Network\Cookies"; 'Firefox' = "$A\Mozilla\Firefox\Profiles\*\cookies.sqlite"
+        'Chromium' = "$L\Chromium\User Data\*\Network\Cookies"
+        'Opera' = "$A\Opera Software\Opera*\Network\Cookies", "$A\Opera Software\Opera*\*\Network\Cookies"; 'Firefox' = "$A\Mozilla\Firefox\Profiles\*\cookies.sqlite"
     }
     foreach ($b in $sets.Keys) {
         foreach ($f in (Resolve-WhpPath $sets[$b])) { if (-not $f.PSIsContainer) { @{ Browser = $b; Path = $f.FullName } } }

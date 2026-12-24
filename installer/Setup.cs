@@ -5,6 +5,7 @@
 //   WindowsHelperPro-Setup.exe /S [/dir=<folder>] [/nodesktop]   silent install (accepts the license)
 //   Uninstall.exe /uninstall [/S]                 uninstall
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -16,7 +17,7 @@ using Microsoft.Win32;
 static class Setup
 {
     public const string App = "WindowsHelperPro";
-    public const string Version = "1.1.1";
+    public const string Version = "1.1.2";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsHelperPro";
     static readonly string[] Payload = { "WindowsHelperPro.exe", "WindowsHelperPro.ps1", "Engine.psm1", "Extras.psm1", "WindowsHelperPro.ico", "LICENSE.txt", "NOTICE.txt" };
 
@@ -103,20 +104,50 @@ static class Setup
         s.Save();
     }
 
+    static byte[] Embedded(string name)
+    {
+        using (Stream src = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
+        {
+            if (src == null) throw new InvalidOperationException("Setup is damaged: missing " + name);
+            using (MemoryStream m = new MemoryStream()) { src.CopyTo(m); return m.ToArray(); }
+        }
+    }
+
+    static bool SameContent(string path, byte[] data)
+    {
+        if (!File.Exists(path) || new FileInfo(path).Length != data.Length) return false;
+        byte[] old;
+        using (FileStream s = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+        using (MemoryStream m = new MemoryStream()) { s.CopyTo(m); old = m.ToArray(); }
+        if (old.Length != data.Length) return false;
+        for (int i = 0; i < old.Length; i++) if (old[i] != data[i]) return false;
+        return true;
+    }
+
     public static string Install(string dir, bool desktop)
     {
         Directory.CreateDirectory(dir);
         Assembly asm = Assembly.GetExecutingAssembly();
         long bytes = 0;
+
+        // Find out what has to change, and that it can be changed, before touching anything:
+        // an update must never stop halfway and leave a mix of old and new files.
+        Dictionary<string, byte[]> write = new Dictionary<string, byte[]>();
         foreach (string name in Payload)
         {
-            using (Stream src = asm.GetManifestResourceStream(name))
+            byte[] data = Embedded(name);
+            bytes += data.Length;
+            string target = Path.Combine(dir, name);
+            if (SameContent(target, data)) continue;
+            if (File.Exists(target))
             {
-                if (src == null) throw new InvalidOperationException("Setup is damaged: missing " + name);
-                using (FileStream dst = File.Create(Path.Combine(dir, name))) src.CopyTo(dst);
-                bytes += src.Length;
+                try { using (new FileStream(target, FileMode.Open, FileAccess.Write, FileShare.None)) { } }
+                catch (IOException) { throw new IOException(name + " is in use. Close " + App + ", then run Setup again. Nothing was changed."); }
             }
+            write[target] = data;
         }
+        foreach (KeyValuePair<string, byte[]> f in write) File.WriteAllBytes(f.Key, f.Value);
+
         string self = asm.Location;
         string uninstaller = Path.Combine(dir, "Uninstall.exe");
         if (!string.Equals(self, uninstaller, StringComparison.OrdinalIgnoreCase)) File.Copy(self, uninstaller, true);
@@ -192,13 +223,14 @@ static class Setup
         foreach (string name in Payload)
             try { File.Delete(Path.Combine(dir, name)); } catch { }
 
+        // Shown before the clean-up below is started: this exe cannot be deleted while its message is still open.
+        if (!silent) MessageBox.Show(App + " was removed.", App, MessageBoxButtons.OK, MessageBoxIcon.Information);
+
         string uninstaller = Path.Combine(dir, "Uninstall.exe");
-        string cmd = "/c ping 127.0.0.1 -n 3 >nul & del /q \"" + uninstaller + "\" & rmdir \"" + dir + "\"";
+        string cmd ="/c ping 127.0.0.1 -n 3 >nul & del /q \"" + uninstaller + "\" & rmdir \"" + dir + "\"";
         ProcessStartInfo c = new ProcessStartInfo("cmd.exe", cmd);
         c.UseShellExecute = false; c.CreateNoWindow = true; c.WorkingDirectory = Path.GetTempPath();
         Process.Start(c);
-
-        if (!silent) MessageBox.Show(App + " was removed.", App, MessageBoxButtons.OK, MessageBoxIcon.Information);
         return 0;
     }
 }

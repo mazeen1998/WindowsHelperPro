@@ -124,7 +124,8 @@ namespace Whp
             Action<FileInfo> act = delegate(FileInfo f)
             {
                 if (!Match(rx, f.Name)) return;
-                if (minAgeHours > 0 && f.LastWriteTimeUtc >= cutoff) return;
+                // Both dates count: an unpacked file can be minutes old and still carry an old modified date.
+                if (minAgeHours > 0 && (f.LastWriteTimeUtc >= cutoff || f.CreationTimeUtc >= cutoff)) return;
                 long len = f.Length;
                 if (mode == 0) { r[0]++; r[1] += len; return; }
                 try { Shred(f); r[0]++; r[1] += len; }
@@ -550,8 +551,13 @@ function Test-WhpMissing([string]$Path) {
     try {
         $root = [IO.Path]::GetPathRoot($Path)
         if (-not $root -or -not (Test-Path -LiteralPath $root)) { return $false }
-        return -not (Test-Path -LiteralPath $Path)
-    } catch { return $false }
+        # Only a definite "not found" counts. Test-Path also says False when access is denied.
+        [void][IO.File]::GetAttributes($Path)
+        return $false
+    }
+    catch [IO.FileNotFoundException] { return $true }
+    catch [IO.DirectoryNotFoundException] { return $true }
+    catch { return $false }
 }
 
 # Exports a registry key to a .reg file in the backup folder. Returns $true when the backup exists.
@@ -588,15 +594,28 @@ function Expand-WhpTokens($Patterns, $Profiles) {
     }
 }
 
-# Guards rules that come from outside (winapp2.ini): never sweep a drive root or a personal / system folder.
+# Where Windows says the personal folders are now. They are often moved to OneDrive or another drive.
+function Get-WhpPersonalDirs {
+    foreach ($n in 'Desktop', 'DesktopDirectory', 'MyDocuments', 'MyPictures', 'MyMusic', 'MyVideos') { [Environment]::GetFolderPath($n) }
+    $k = Get-Item -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction SilentlyContinue
+    if ($k) { [string]$k.GetValue('{374DE290-123F-4565-9164-39C4925E467B}') }    # Downloads
+    $env:OneDrive; $env:OneDriveConsumer; $env:OneDriveCommercial; $env:PUBLIC
+}
+
+# Guards rules that come from outside (winapp2.ini): never sweep a drive root, a personal / system folder,
+# or a folder that contains one.
 function Test-WhpSafeSweepDir([string]$Path) {
     $p = $Path.TrimEnd('\')
     if (@($p -split '\\' | Where-Object { $_ }).Count -lt 3) { return $false }
     $u = $env:USERPROFILE
     $blocked = @($u, "$u\Desktop", "$u\Documents", "$u\Downloads", "$u\Pictures", "$u\Music", "$u\Videos", "$u\OneDrive",
         $env:WINDIR, "$env:WINDIR\System32", "$env:WINDIR\SysWOW64", $env:ProgramFiles, ${env:ProgramFiles(x86)},
-        $env:ProgramData, $env:LOCALAPPDATA, $env:APPDATA, "$u\AppData")
-    foreach ($b in $blocked) { if ($b -and $p -ieq $b.TrimEnd('\')) { return $false } }
+        $env:ProgramData, $env:LOCALAPPDATA, $env:APPDATA, "$u\AppData") + @(Get-WhpPersonalDirs)
+    foreach ($b in $blocked) {
+        if (-not $b) { continue }
+        $b = $b.TrimEnd('\')
+        if ($p -ieq $b -or $b.StartsWith("$p\", [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    }
     $true
 }
 
@@ -1342,6 +1361,8 @@ function Suspend-WhpApps {
 # Thaws everything, one app by name, or the app that owns the given process id.
 function Resume-WhpApps {
     param([string]$Name, [int]$ProcId)
+    # Windows reports process 0 when no window has the focus. That must not be read as "wake everything".
+    if ($PSBoundParameters.ContainsKey('ProcId') -and $ProcId -le 0) { return }
     $file = Join-Path $script:DataDir 'sleeping.json'
     if (-not (Test-Path -LiteralPath $file)) { return }
     $left = @()

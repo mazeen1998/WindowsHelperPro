@@ -1,18 +1,32 @@
 # WindowsHelperPro handoff
 
-Written 2026-12-24. This is for whoever picks the project up next. `README.md` is the user guide (every
+Written 2026-12-24 and checked line by line against the 1.1.2 code the same day. This is for whoever picks the project up next. `README.md` is the user guide (every
 page, option and switch); this file covers how the project is put together, what state it is in, and what
 has and has not been checked.
 
 ## Where things stand
 
-- **Version 1.1.1**, feature-complete for what was asked. No work is in progress.
-- **Source:** this folder. It is its own git repository, branch `main`, clean and level with the remote.
-- **Published:** https://github.com/mazeen1998/WindowsHelperPro (public, MIT). The last commit that
-  changed the app is `02a93c6`. The built `WindowsHelperPro.exe` and `WindowsHelperPro-Setup.exe` are committed alongside the
-  source, so the repo itself is the download. There is no GitHub release and no `.gitignore`.
-- **Installed on this PC:** the same 1.1.1 build, at `%LOCALAPPDATA%\Programs\WindowsHelperPro`, updated on
-  2026-12-24. All seven installed files match this folder byte for byte.
+- **Version 1.1.2**, feature-complete for what was asked. No work is in progress.
+- **Source:** this folder. It is its own git repository, branch `main`.
+- **Published:** https://github.com/mazeen1998/WindowsHelperPro (public, MIT). The built
+  `WindowsHelperPro.exe` and `WindowsHelperPro-Setup.exe` are committed alongside the source, so the repo
+  itself is the download. There is no GitHub release and no `.gitignore`.
+- **Installed on the development PC:** at `%LOCALAPPDATA%\Programs\WindowsHelperPro`. Settings > Apps shows
+  which version.
+
+### What 1.1.2 fixed
+
+- **Ticking two or more rows** broke seven buttons: Fix selected (Registry), Uninstall selected, Remove
+  selected leftovers, Update selected, Install selected updates, Delete selected (restore points) and Save
+  options, which saved everything as off. `Get-Ticked` handed the rows over as one object.
+- The 24-hour temp rule looked only at the modified date, so freshly unpacked old files were deleted.
+- Find leftovers ticked folders shared with other versions of a program, such as `Java`.
+- Files that exist but cannot be read were reported as missing by the registry scan.
+- The folder guard for `winapp2.ini` rules did not know about personal folders moved to OneDrive or elsewhere.
+- Every sleeping app woke whenever no window had the focus.
+- The Cookies page missed Chromium and newer Opera profiles.
+- Updating while the app was open failed on the locked icon file, and could leave a mix of old and new files.
+- Leaving the uninstaller's last message open left `Uninstall.exe` and its folder behind.
 
 ## What the app is
 
@@ -35,12 +49,12 @@ Everything uses what ships with Windows 10 and 11. Nothing is downloaded or inst
 
 | File | Lines | Role |
 |---|---|---|
-| `WindowsHelperPro.ps1` | 718 | The window. Reads its switches, loads both modules, builds the pages, runs actions. |
-| `Engine.psm1` | 1420 | Core logic: junk, registry, startup, apps, updates, drivers, disk, duplicates, sleep, schedule, health. Also the embedded C#. |
-| `Extras.psm1` | 542 | Scheduled tasks, browser extensions, right-click menu, Store apps, leftovers, cookies, restore points, options, the monitor. |
-| `installer\Launcher.cs` | 41 | `WindowsHelperPro.exe`. Starts PowerShell on the script with no console window. Passes through only `-Monitor` and `-AutoClean`. |
-| `installer\Setup.cs` | 310 | `WindowsHelperPro-Setup.exe`, which is also copied in as `Uninstall.exe`. |
-| `installer\build.ps1` | 93 | Draws the icon, then compiles the launcher and the installer. |
+| `WindowsHelperPro.ps1` | 769 | The window. Reads its switches, loads both modules, builds the pages, runs actions. |
+| `Engine.psm1` | 1560 | Core logic: junk, registry, startup, apps, updates, drivers, disk, duplicates, sleep, schedule, health. Also the embedded C#. |
+| `Extras.psm1` | 592 | Scheduled tasks, browser extensions, right-click menu, Store apps, leftovers, cookies, restore points, options, the monitor. |
+| `installer\Launcher.cs` | 42 | `WindowsHelperPro.exe`. Starts PowerShell on the script with no console window. Passes through only `-Monitor` and `-AutoClean`. |
+| `installer\Setup.cs` | 374 | `WindowsHelperPro-Setup.exe`, which is also copied in as `Uninstall.exe`. |
+| `installer\build.ps1` | 100 | Draws the icon, then compiles the launcher and the installer. |
 | `LICENSE.txt`, `NOTICE.txt` | | Plain MIT text, and the warning plus trademark note. |
 
 ### How the window works (`WindowsHelperPro.ps1`)
@@ -56,11 +70,12 @@ Everything uses what ships with Windows 10 and 11. Nothing is downloaded or inst
 ### Embedded C# (`Engine.psm1`)
 
 - `Whp.Fs` (line 31): `Walk`, `Measure`, `Sweep`, `Purge`, `DeleteFile`, `Usage` (Disk Analyzer),
-  `Duplicates`, and `RecycleInfo` / `RecycleEmpty`. It never follows junctions or symlinks and skips cloud
-  placeholders.
-- `Whp.Native` (line 376): `Freeze` (suspend and resume a process), `ForegroundPid`, and `SetAppId`, which
-  gives the window its own taskbar identity so it does not show the PowerShell icon.
-- `Whp.Sql` (line 419): `Run`, a small SQLite caller used for the browsers' cookie files.
+  `Duplicates`, and `RecycleInfo` / `RecycleEmpty`. Junctions, symlinks and cloud placeholders found during
+  a walk are skipped. The starting folder itself is not checked, so a cache folder that someone has moved
+  with a junction is still cleaned.
+- `Whp.Native` (line 377): `Freeze` (suspend and resume a process), `ForegroundPid`, `SRRemoveRestorePoint`,
+  and `SetAppId`, which gives the window its own taskbar identity so it does not show the PowerShell icon.
+- `Whp.Sql` (line 420): `Run`, a small SQLite caller used for the browsers' cookie files.
 
 ### Installer (`installer\Setup.cs`)
 
@@ -72,8 +87,11 @@ Everything uses what ships with Windows 10 and 11. Nothing is downloaded or inst
   box is ticked.
 - Switches: `/S` (silent, counts as accepting), `/dir=<folder>`, `/nodesktop`, `/uninstall`, and
   `/snapshot=<png>` (testing: draws the setup window to a picture and exits).
-- Uninstall signals the monitor to stop and removes its sign-in entry. Data in
-  `%LOCALAPPDATA%\WindowsHelperPro` is kept.
+- An update first checks that every file it has to change is writable, and skips files that are already the
+  same. If one is locked it stops before changing anything. It does not restart a running tray monitor, which
+  keeps the old code until it is restarted.
+- Uninstall signals the monitor to stop, removes its sign-in entry, and deletes the scheduled cleaning task,
+  both shortcuts and the uninstall entry. Data in `%LOCALAPPDATA%\WindowsHelperPro` is kept.
 
 ### Background monitor (`Start-WhpMonitor` in `Extras.psm1`)
 
@@ -102,8 +120,16 @@ Everything uses what ships with Windows 10 and 11. Nothing is downloaded or inst
    `ForEach-Object` before wrapping in `@()`; see `Read-WhpJsonList`.
 8. **`Test-WhpFreezable` guards app sleeping.** It refuses a block list of system processes, anything under
    the Windows folder, and any process whose path cannot be read. Do not loosen it without retesting.
-9. **Scans stay read-only.** Every change needs a button press and a confirmation. `README.md` lists the
-   rest of the safety design (24-hour rule for temp files, `.reg` backups, Recycle Bin for duplicates).
+9. **Scans stay read-only.** Every change needs a button press, and anything that deletes, uninstalls,
+   installs or puts something to sleep also needs a confirmation. These act at once: enabling or disabling
+   startup items, Save options, turning the schedule on or off, Wake everything, starting or stopping the
+   monitor, saving the keep list, and creating a restore point or driver backup. `README.md` lists the rest
+   of the safety design.
+10. **Always call `@(Get-Ticked 'Page')`, with the `@()`.** It emits one hashtable per ticked row. Without
+    the `@()`, a single row is a bare hashtable whose `Count` is its number of fields. Test every button with
+    one row and with several.
+11. **Load the window icon from memory, not by path.** WPF keeps a file it opens by path locked, which
+    blocks updates while the app is open.
 
 ## Build and run
 
@@ -112,7 +138,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\build.ps1
 ```
 
 This regenerates `installer\app.ico`, copies it to `WindowsHelperPro.ico`, and rebuilds both exes. Current
-sizes are 26,624 bytes for the launcher and 245,248 bytes for the installer.
+sizes are 26,624 bytes for the launcher and 248,832 bytes for the installer.
 
 To try a change without installing, run `WindowsHelperPro.exe` from this folder.
 
@@ -125,8 +151,14 @@ project. The approach, for anyone repeating it:
   named page, saves a picture and exits. The installer has `/snapshot=<png>` for the same purpose.
 - **Engine functions:** import both modules into a script and call them against a sandbox folder of made-up
   files, never against real user data.
-- **Installer:** `/S /dir=<temp folder> /nodesktop`, check the files and the uninstall entry, then
-  `Uninstall.exe /uninstall /S` and check that everything is gone.
+- **Buttons:** in a copy of `WindowsHelperPro.ps1`, replace the last line (`ShowDialog`) with code that fills
+  a page with `Set-PageData`, stubs `Confirm-Action` and `Start-Fill`, calls `Invoke-Action`, and looks at
+  what would have been passed on.
+- **Installer:** **do not run the test on a PC where the app is installed**, not even with `/dir=`. The
+  shortcuts, uninstall entry, sign-in entry and scheduled task have one fixed name each, so a test install
+  redirects the real ones and a test uninstall deletes them. Use a virtual machine, or build a copy of
+  `Setup.cs` with those names changed. Then run `/S /dir=<temp folder> /nodesktop`, check the files, run
+  `Uninstall.exe /uninstall /S`, and check that everything is gone.
 
 ### Checked and passed
 
@@ -136,11 +168,15 @@ project. The approach, for anyone repeating it:
 - Sleep and wake on test processes; `explorer.exe` was correctly refused.
 - Leftover detection for a fake uninstalled app.
 - Monitor start and stop through the launcher.
-- Read-only scans on the real PC (the registry scan reported 102 issues; none were fixed).
+- Every button that acts on ticked rows, with one row and with three (1.1.2). The action behind it was
+  captured, not run, except Fix selected, which ran for real on a throwaway registry key.
+- The 1.1.2 fixes listed above, each in a sandbox.
+- Read-only scans on the real PC (the registry scan reported 116 issues; none were fixed).
 - Pictures of the Health, Disk, Options, Apps, Performance and Registry pages, and of the setup window.
 - The window, taskbar button and tray icon show the app icon.
-- Silent install, launch and silent uninstall in a temp folder (run on 1.1.0). The 1.1.1 installer was run
-  silently on this PC and its files verified; its uninstall was not rerun.
+- Installer, using a renamed copy of the 1.1.2 `Setup.cs`: install, update with the icon file held open,
+  update with a needed file locked (stops, nothing changed), silent uninstall, and interactive uninstall with
+  the last message left open.
 
 ### Not tested
 
@@ -153,13 +189,24 @@ project. The approach, for anyone repeating it:
 - Scheduled Cleaning creating and running its Windows task.
 - A second PC, and Windows 10. Everything ran on one Windows 11 machine.
 
+### Suspected from reading the code, not confirmed
+
+- **Sleeping Store apps** may not wake when you switch to them: their window can belong to
+  `ApplicationFrameHost`, not to the frozen process. Wake everything still works.
+- **After a crash or power cut**, `sleeping.json` can list apps that are no longer frozen, and Performance
+  shows them as sleeping until the app window or the monitor is closed.
+- **Wake everything** sets services back to Automatic, so one that was "Automatic (Delayed Start)" loses the
+  delay.
+- **Restart as administrator with a different account's password** runs the app as that account, so it cleans
+  that account's profile.
+
 ## Open points
 
 1. **The installer is not code-signed.** SmartScreen shows "unknown publisher" on other PCs. Fixing that
    needs a paid code-signing certificate.
 2. **App self-update is wired but has nowhere to point.** `Test-WhpAppUpdate` reads `UpdateUrl` from
    `settings.json` and expects JSON like `{ "version": "1.2.0", "url": "https://..." }`. No such file is
-   hosted, so the check does nothing.
+   hosted, so the button only reports that no address is set.
 3. **No GitHub release.** The installer is only reachable as a file in the repo. A release would give a
    stable download link and keep old versions.
 4. **Built exes are in git history.** Each rebuild adds about 270 KB. Moving them to releases and adding a

@@ -2,7 +2,7 @@
 
 A free Windows cleanup and tune-up tool: junk cleaning, registry cleanup, startup control, uninstaller,
 software and driver updates, disk analysis, duplicate finding, app sleeping, cookie control, drive wiping,
-restore points, scheduled cleaning and a background monitor. Version 1.1.1.
+restore points, scheduled cleaning and a background monitor. Version 1.1.2.
 
 It is written in PowerShell with a WPF window, so it runs on Windows 10 and 11 with nothing extra installed.
 
@@ -31,7 +31,7 @@ and backup, restore points, cleaning other user accounts, and whole-drive erase.
 | Cleaner | Temp files and caches from Windows, browsers (Chrome, Edge, Brave, Vivaldi, Chromium, Opera, Firefox) and installed apps. Privacy items, developer caches and the Recycle Bin are never ticked for you. |
 | Registry | Finds 10 kinds of entries that point at programs or files that no longer exist. Each fix is exported to a `.reg` backup first. |
 | Startup | Four views: startup programs, scheduled tasks, browser extensions, right-click menu entries. Items are switched off, not deleted. |
-| Uninstaller | Desktop programs and Store apps. **Find leftovers** looks for folders and registry keys a desktop uninstaller left behind. |
+| Uninstaller | Desktop programs and Store apps. **Find leftovers** looks for folders and registry keys a desktop uninstaller left behind. Ones that other versions may share are listed but not ticked. |
 | Software Updater | Finds and installs program updates through winget. |
 | Driver Updater | Lists third-party drivers, backs them up, and installs newer signed versions from Windows Update. |
 | Disk Analyzer | Largest subfolders, a breakdown by file type, and the biggest files in any folder. |
@@ -81,9 +81,13 @@ Note: some browsers (Edge in particular) keep background processes alive after t
 
 ## Safety design
 
-- Every scan is read-only. Nothing is changed until you press an action button and confirm.
-- Temp folders: only files older than 24 hours are removed. Files in use are skipped.
-- Folder links (junctions, symlinks) and cloud placeholders are never followed.
+- Every scan is read-only. Nothing is changed until you press an action button, and anything that deletes,
+  uninstalls, installs or puts something to sleep asks you to confirm first. Reversible switches (startup
+  items, options, the cleaning schedule, waking apps) and creating a restore point or driver backup act at once.
+- Automatic cleaning, by schedule or by the monitor, only runs if you turn it on.
+- Temp folders: only files both created and last changed more than 24 hours ago are removed. Files in use are
+  skipped.
+- Folder links (junctions, symlinks) and cloud placeholders found inside a folder are never followed.
 - Registry fixes and leftover registry keys are exported to `.reg` files before removal. Double-click a
   backup to restore it.
 - Duplicate files and leftover folders go to the Recycle Bin.

@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$AppVersion = '1.1.1'
+$AppVersion = '1.1.2'
 $EnginePath = Join-Path $PSScriptRoot 'Engine.psm1'
 $ExtrasPath = Join-Path $PSScriptRoot 'Extras.psm1'
 $LauncherExe = Join-Path $PSScriptRoot 'WindowsHelperPro.exe'
@@ -222,7 +222,11 @@ try { [Whp.Native]::SetAppId('WindowsHelperPro.App') } catch { }
 $Window = [Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $Xaml))
 $IconPath = Join-Path $PSScriptRoot 'WindowsHelperPro.ico'
 if (Test-Path -LiteralPath $IconPath) {
-    try { $Window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create((New-Object System.Uri $IconPath)) } catch { }
+    # Loaded from memory: loading by path keeps the file locked, which would block an update while the app is open.
+    try {
+        $IconData = New-Object System.IO.MemoryStream(, [IO.File]::ReadAllBytes($IconPath))
+        $Window.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create($IconData, 'None', 'OnLoad')
+    } catch { }
 }
 $Nav = $Window.FindName('Nav'); $HostGrid = $Window.FindName('Host')
 $StatusText = $Window.FindName('StatusText'); $Progress = $Window.FindName('Progress')
@@ -268,7 +272,7 @@ function New-PageXaml($Spec) {
     }
     $bar = ''
     $n = 0
-    foreach ($type in @($Spec.Inputs)) {
+    foreach ($type in @($Spec.Inputs | Where-Object { $_ })) {
         $n++
         $name = 'Input'
         if ($n -gt 1) { $name = "Input$n" }
@@ -305,7 +309,7 @@ foreach ($name in $Specs.Keys) {
     }
     $inputs = @()
     $n = 0
-    foreach ($type in @($spec.Inputs)) {
+    foreach ($type in @($spec.Inputs | Where-Object { $_ })) {
         $n++
         $ctl = $root.FindName($(if ($n -gt 1) { "Input$n" } else { 'Input' }))
         if ($ComboItems.ContainsKey($type)) {
@@ -379,19 +383,17 @@ function Set-PageData([string]$Name, $Rows) {
     $pg.Loaded = $true
 }
 
+# Emits one hashtable per ticked row. Always call it as @(Get-Ticked ...): with a single row the result
+# would otherwise be a bare hashtable, whose Count is its number of fields.
 function Get-Ticked([string]$Name) {
-    $out = New-Object System.Collections.ArrayList
     $t = $Pages[$Name].Table
-    if ($t) {
-        foreach ($r in $t.Rows) {
-            if ($r['Selected']) {
-                $h = @{}
-                foreach ($c in $t.Columns) { $h[$c.ColumnName] = $r[$c.ColumnName] }
-                [void]$out.Add($h)
-            }
-        }
+    if (-not $t) { return }
+    foreach ($r in $t.Rows) {
+        if (-not $r['Selected']) { continue }
+        $h = @{}
+        foreach ($c in $t.Columns) { $h[$c.ColumnName] = $r[$c.ColumnName] }
+        $h
     }
-    return , $out.ToArray()
 }
 
 function Get-HighlightedPath {
@@ -499,7 +501,7 @@ function Invoke-Action([string]$Action) {
         # ---- cleaner
         'clean.scan' { Start-Fill 'Cleaner' 'Analyzing' 'Get-WhpJunk' $null 'Analysis complete: {0} can be cleaned with the ticked items.' 'ticked' }
         'clean.run' {
-            $sel = Get-Ticked 'Cleaner'
+            $sel = @(Get-Ticked 'Cleaner')
             if ($sel.Count -eq 0) { Set-Status 'Tick at least one item to clean.'; return }
             $names = ($sel | Select-Object -First 18 | ForEach-Object { '  - ' + $_.Item }) -join "`n"
             if ($sel.Count -gt 18) { $names += "`n  ... and $($sel.Count - 18) more" }
@@ -525,7 +527,7 @@ function Invoke-Action([string]$Action) {
         # ---- startup (four views)
         'start.scan' { Start-Fill 'Startup' 'Reading' 'param($a) Get-WhpStartupView -View $a' (Get-InputValue 'Startup' 0) '{0} item(s).' }
         { $_ -in 'start.disable', 'start.enable' } {
-            $sel = Get-Ticked 'Startup'
+            $sel = @(Get-Ticked 'Startup')
             if ($sel.Count -eq 0) { Set-Status 'Tick at least one item.'; return }
             $arg = @{ Items = $sel; Enable = ($Action -eq 'start.enable'); View = (Get-InputValue 'Startup' 0) }
             Start-Fill 'Startup' 'Updating' 'param($a) Set-WhpStartupItems -Items $a.Items -Enable $a.Enable; Get-WhpStartupView -View $a.View' $arg 'Updated. {0} item(s) listed.'
@@ -602,7 +604,7 @@ function Invoke-Action([string]$Action) {
         }
         'dup.recycle' {
             $t = $Pages.Duplicates.Table
-            $sel = Get-Ticked 'Duplicates'
+            $sel = @(Get-Ticked 'Duplicates')
             if (-not $t -or $sel.Count -eq 0) { Set-Status 'Tick the copies to remove.'; return }
             $all = @{}; $picked = @{}
             foreach ($r in $t.Rows) {
@@ -629,7 +631,7 @@ function Invoke-Action([string]$Action) {
         # ---- performance
         'perf.scan' { Start-Fill 'Performance' 'Analyzing background activity' 'Get-WhpPerformance' $null 'Analysis complete.' }
         'perf.sleep' {
-            $sel = Get-Ticked 'Performance'
+            $sel = @(Get-Ticked 'Performance')
             if ($sel.Count -eq 0) { Set-Status 'Tick the services or apps to put to sleep.'; return }
             $names = ($sel | ForEach-Object { '  - ' + $_.Name }) -join "`n"
             if (-not (Confirm-Action "Put these to sleep?`n`n$names`n`nApps are frozen, not closed, and wake when you switch back to them. Services are stopped and set to start on demand. 'Wake everything' undoes both.")) { return }
