@@ -93,6 +93,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed.' }
     "/resource:$(Join-Path $app 'Extras.psm1'),Extras.psm1" `
     "/resource:$(Join-Path $app 'WindowsHelperPro.ico'),WindowsHelperPro.ico" `
     "/resource:$(Join-Path $app 'LICENSE.txt'),LICENSE.txt" `
+    "/resource:$(Join-Path $app 'NOTICE.txt'),NOTICE.txt" `
     (Join-Path $here 'Setup.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Setup build failed.' }
 

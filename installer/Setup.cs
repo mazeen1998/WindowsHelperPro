@@ -18,16 +18,21 @@ static class Setup
     public const string App = "WindowsHelperPro";
     public const string Version = "1.1.1";
     const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WindowsHelperPro";
-    static readonly string[] Payload = { "WindowsHelperPro.exe", "WindowsHelperPro.ps1", "Engine.psm1", "Extras.psm1", "WindowsHelperPro.ico", "LICENSE.txt" };
+    static readonly string[] Payload = { "WindowsHelperPro.exe", "WindowsHelperPro.ps1", "Engine.psm1", "Extras.psm1", "WindowsHelperPro.ico", "LICENSE.txt", "NOTICE.txt" };
 
-    // The license shown in the setup window is the same embedded file that gets installed.
+    // The setup window shows the same embedded files that get installed: the warning first, then the license.
     public static string LicenseText()
     {
-        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("LICENSE.txt"))
+        return ReadEmbedded("NOTICE.txt") + "\r\n\r\n" + ReadEmbedded("LICENSE.txt");
+    }
+
+    static string ReadEmbedded(string name)
+    {
+        using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
         {
-            if (s == null) return "The license text is missing from this installer.";
+            if (s == null) return name + " is missing from this installer.";
             using (StreamReader r = new StreamReader(s))
-                return r.ReadToEnd().Replace("\r\n", "\n").Replace("\n", "\r\n");
+                return r.ReadToEnd().Replace("\r\n", "\n").TrimEnd('\n').Replace("\n", "\r\n");
         }
     }
 

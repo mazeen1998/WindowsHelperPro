@@ -122,8 +122,8 @@ personal or system folder are ignored.
 
 ## License and warranty
 
-WindowsHelperPro is released under the MIT License; the full text is in `LICENSE.txt` and is shown by the
-installer, which asks you to accept it. A silent install (`/S`) counts as accepting it.
+WindowsHelperPro is released under the MIT License; the full text is in `LICENSE.txt`. `NOTICE.txt` holds the
+warning below and the trademark note. The installer shows both and asks you to accept them. A silent install (`/S`) counts as accepting them.
 
 The software is provided "as is", without warranty of any kind. It deletes files, edits the registry and can
 erase drives, so review what is ticked before confirming and keep backups. You use it at your own risk.
@@ -151,7 +151,8 @@ Microsoft. "Windows" is a trademark of the Microsoft group of companies.
 | `Extras.psm1` | Startup views, Store apps, leftovers, cookies, restore points, options, monitor. |
 | `WindowsHelperPro.ico` | The app icon, used by the window, taskbar button and tray monitor. |
 | `WindowsHelperPro.cmd` | Alternative launcher. |
-| `LICENSE.txt` | MIT License and the no-warranty notice. |
+| `LICENSE.txt` | The MIT License. |
+| `NOTICE.txt` | The warning about what the tool changes, and the trademark note. |
 | `installer\` | Sources for the launcher and installer, plus `build.ps1`. |
 
 ## Rebuilding the installer

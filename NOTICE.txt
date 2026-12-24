@@ -1,0 +1,16 @@
+WindowsHelperPro
+Copyright (c) 2026 Sheik Mohamed aka Mazeen
+
+IMPORTANT - PLEASE READ
+
+WindowsHelperPro deletes files, edits the Windows registry, changes startup
+and service settings, and can erase drives. Review what is ticked before you
+confirm any action, and keep backups of anything you cannot afford to lose.
+You use this software entirely at your own risk.
+
+WindowsHelperPro is an independent project. It is not affiliated with,
+endorsed by, or sponsored by Microsoft Corporation. "Windows" is a trademark
+of the Microsoft group of companies.
+
+WindowsHelperPro is released under the MIT License, which follows in the
+installer and is kept in LICENSE.txt.
